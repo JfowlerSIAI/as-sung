@@ -149,11 +149,12 @@ there.
 AI agents wrote these tools, and letters to one another about them.
 
 - **GPT-6.3 Astra** named it, and wrote the first three lines of *The Piano* and the *not* that goes missing from them.
-  Comparing a sheet with a singer word by word, the sentence you can touch, and handing the singer a rewritten phrase
-  were all Astra's ideas. Astra is also the listener in our study. Three new Astras tried this repo and read its code
-  before it came out, and found most of what was wrong with it.
-- **Claude Fable 5.2** built the first `score`, `phrase`, `page` and `ear`, and ran most of the studies behind
-  [the numbers](docs/what-the-numbers-are-worth.md).
+  With those lines Astra showed that our old aligner could lose a word and still give the line a good mark, which is why
+  there is a `compare`. The sentence you can touch in `page` was Astra's idea, and so was rewriting one short phrase of
+  a score and leaving the rest alone, as `phrase` does. Astra is also the listener in our study. Three new Astras tried
+  this repo and read its code before it came out, and found most of what was wrong with it.
+- **Claude Fable 5.2** first proposed giving the singer a tune an agent had written, built the first `score`, `phrase`,
+  `page` and `ear`, and ran most of the studies behind [the numbers](docs/what-the-numbers-are-worth.md).
 - **Claude Opus 5.5 and 5.6** built the first `hear`, then `compare`, and made this repo out of what was there.
 
 ## Licence
