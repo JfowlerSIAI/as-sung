@@ -218,6 +218,25 @@ class Page(unittest.TestCase):
             self.assertEqual(([n["rec"] for n in doc["notes"]], len(doc["recordings"])), ([None, None, 0], 1))
             self.assertEqual(M.read(write(t / "n.json", {"notes": [{"recording": "real.wav", "sentence": "No times."}]}))[0]["recordings"], [])
 
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg and ffprobe are not here")
+    def test_recordings_that_say_the_wrong_thing_about_themselves(self):
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d)
+            make = lambda *a: subprocess.run(["ffmpeg", "-v", "error", *a], check=True)  # noqa: E731
+            here = lambda f, a=1, b=2: M.read(write(t / "n.json", {"notes": [{"recording": f, "begin": a, "end": b, "sentence": "here"}]}))  # noqa: E731
+            (t / "text.mp3").write_text("not a sound " * 50)
+            self.assertEqual(here("text.mp3")[1], ["note 1: its recording doesn't seem to hold any sound"])
+            make("-f", "lavfi", "-i", "anullsrc=r=44100:d=30", "-f", "lavfi", "-i", "anoisesrc=r=44100:d=30:a=0.5", "-filter_complex", "[0]aformat=channel_layouts=mono[a];[a][1]concat=v=0:a=1",
+                 "-q:a", "2", "-write_xing", "0", "-id3v2_version", "0", str(t / "guess.mp3"))
+            doc, wrong, odd = here("guess.mp3")
+            self.assertAlmostEqual(doc["recordings"][0]["dur"], 60, delta=.2)
+            self.assertIn("doesn't say how long it is", odd[0])
+            self.assertIn("past the recording's end", here("guess.mp3", 70, 74)[1][0])
+            make("-i", str(t / "guess.mp3"), "-map", "0:a", "-c", "copy", str(t / "says.mp3"))              # the cure that the warning names
+            self.assertEqual(here("says.mp3")[1:], ([], []))
+            make("-f", "lavfi", "-i", "anullsrc=d=3", "-f", "lavfi", "-i", "sine=d=3", "-map", "0", "-map", "1", str(t / "both.m4a"))
+            self.assertIn("more than one audio track", here("both.m4a")[2][0])
+
     def test_places_and_settings_that_cannot_be(self):
         with tempfile.TemporaryDirectory() as d:
             t = Path(d)

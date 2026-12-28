@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from .files import free, write_new
+from .files import free, tracks, write_new
 from .words import norm
 
 MODEL = "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
@@ -25,20 +25,29 @@ REVISION = "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"          # the commit we h
 
 def join(before, after, lo, hi):
     """Two windows' words [start, end, word, ...] as one run. Both heard the stretch from lo to hi, and may put the same
-    word at slightly different times. Take the first window's words up to a word that both heard, and the second's from
-    there. If they agree on nothing, cut at the middle."""
+    word at different times. Pair up the words they agree on, in order, as many as will go, so that "no no no no" is four
+    in both and four in the end. Then take the first window's words up to the pair nearest the middle, and the second's
+    from there. If they agree on nothing, cut at the middle."""
     middle = lambda w: (w[0] + w[1]) / 2
-    centre, best = (lo + hi) / 2, None
-    for i, a in enumerate(before):
-        for j, b in enumerate(after):
-            apart = abs(middle(a) - middle(b))
-            if middle(a) >= lo - 1 and middle(b) <= hi + 1 and apart <= 1 and norm(a[2]) and norm(a[2]) == norm(b[2]):
-                far = abs((middle(a) + middle(b)) / 2 - centre) + 4 * apart      # near in time counts most, so that "no no no" keeps its count
-                if best is None or far < best[0]:
-                    best = (far, i, j)
-    if best:
-        return before[:best[1] + 1] + after[best[2] + 1:]
-    return [w for w in before if middle(w) < centre] + [w for w in after if middle(w) >= centre]
+    centre = (lo + hi) / 2
+    A, B = [i for i, w in enumerate(before) if middle(w) >= lo - 1], [j for j, w in enumerate(after) if middle(w) <= hi + 1]
+    best = {}                                                 # (how far into A, into B) -> (pairs, minus the seconds between them, the pairs)
+    for x in range(len(A) + 1):
+        for y in range(len(B) + 1):
+            now = max(best.get((x - 1, y), (0, 0.0, ())), best.get((x, y - 1), (0, 0.0, ())), key=lambda b: b[:2])
+            if x and y:
+                a, b = before[A[x - 1]], after[B[y - 1]]
+                apart = abs(middle(a) - middle(b))
+                if apart <= 1 and norm(a[2]) and norm(a[2]) == norm(b[2]):
+                    k, near, pairs = best[x - 1, y - 1]
+                    now = max(now, (k + 1, near - apart, (*pairs, (A[x - 1], B[y - 1]))), key=lambda b: b[:2])
+            best[x, y] = now
+    pairs = best[len(A), len(B)][2]
+    if not pairs:
+        return [w for w in before if middle(w) < centre] + [w for w in after if middle(w) >= centre]
+    i, j = min(pairs, key=lambda p: abs(middle(before[p[0]]) + middle(after[p[1]]) - 2 * centre))
+    since = before[i][0]                                      # the second window may be the earlier clock of the two; time still runs one way
+    return before[:i + 1] + [[max(w[0], since), max(w[1], since), *w[2:]] for w in after[j + 1:]]
 
 
 def hear(path, model=MODEL, revision=None, language="en", window=30, overlap=5, threads=6):
@@ -51,6 +60,11 @@ def hear(path, model=MODEL, revision=None, language="en", window=30, overlap=5, 
         raise ValueError("the overlap has to be shorter than the window")
     if revision is None and model == MODEL:
         revision = REVISION
+    try:
+        if tracks(path) > 1:
+            raise ValueError(f"{Path(path).name} holds more than one audio track. Make a file with the one you mean")
+    except OSError:
+        pass                                                  # no ffprobe to ask; the first track is the one that's heard
     t = time.time()
     audio = decode_audio(str(Path(path).absolute()), sampling_rate=16000)      # absolute, or a name like file:x would be an order
     whisper = WhisperModel(model, revision=revision, device="cpu", compute_type="int8", cpu_threads=threads)

@@ -178,6 +178,16 @@ class Command(unittest.TestCase):
             self.run_it(EXAMPLE, "--voice", "Tuba")
         self.assertIn("It has Vocal, Ins", str(e.exception))
 
+    def test_lines_that_would_change_the_music_are_not_passed_over(self):
+        for line in ("P:ABAB", "I:MIDI transpose 2", "U:T=!trill!", "m:~n2=o/n/m/n"):
+            with self.subTest(line), self.assertRaisesRegex(ValueError, "not understood"):
+                A.parse(f"X:1\n{line}\nK:C\nC8|\n")
+        self.assertEqual(len(A.parse("X:1\nT:A title\nC:Ana\nK:C\nC8|\nw:la\n")["notes"]), 1)
+
+    def test_a_first_tempo_that_comes_late(self):
+        sc = A.parse("X:1\nK:C\nC8|\nQ:1/4=60\nE8|\n")
+        self.assertEqual((sc["bpm"], [t["bpm"] for t in sc["tempos"]], sc["end"]), (120.0, [120.0, 60.0], 6.0))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -137,6 +137,14 @@ class Command(unittest.TestCase):
                 self.assertIn(says, str(e.exception))
                 self.assertFalse(self.out.exists())
 
+    def test_what_reaches_out_of_the_place(self):
+        head = "X:1\nM:4/4\nL:1/8\nQ:1/4=120\nK:C\nV: Vocal\n"
+        for old, new, passes in (("^F8-|F4F4|", "F8-|", False), ("^F8-|F4F4|", "E4^F4-|", True), ("C8-|C8|", "D8|", False),
+                                 ('"C"C8|D4', '"G"C8|', False), ('"C"C8|"F"D4', '"G"C8|', True), ('"C"C8|D8|"C"E8|', '"C"D8|', True)):
+            with self.subTest((old, new)):
+                text = head + old + "\n"
+                self.assertEqual(R.weigh(text, R.lay(text, 1, 1, new), 1, 1)["ok"], passes)
+
 
 if __name__ == "__main__":
     unittest.main()

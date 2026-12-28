@@ -82,6 +82,26 @@ class Ear(unittest.TestCase):
             with self.subTest((start, secs)), self.assertRaises(ValueError):
                 ear.cut(self.song, start, secs)
 
+    def test_a_stretch_is_where_it_says(self):
+        """A jump into an Ogg file could land somewhere else, with no word about it."""
+        make = lambda *a: subprocess.run(["ffmpeg", "-v", "error", *a], check=True)  # noqa: E731
+        if "libvorbis" not in subprocess.run(["ffmpeg", "-v", "error", "-encoders"], capture_output=True, text=True).stdout:
+            self.skipTest("this ffmpeg cannot write Ogg Vorbis")
+        for name, hz, secs in (("a.ogg", 200, 10), ("b.ogg", 440, 30)):
+            make("-f", "lavfi", "-i", f"sine=frequency={hz}:duration={secs}", "-c:a", "libvorbis", str(self.t / name))
+        with self.assertRaisesRegex(ValueError, "ends at 0:10.0"):
+            ear.cut(self.t / "a.ogg", 60, 20)
+        (self.t / "ab.ogg").write_bytes((self.t / "a.ogg").read_bytes() + (self.t / "b.ogg").read_bytes())
+        for start, hz in ((2, 200), (20, 440)):
+            y = memoryview(ear.cut(self.t / "ab.ogg", start, 2)).cast("h")
+            self.assertAlmostEqual(sum(a < 0 <= b for a, b in zip(y, y[1:])) / 2, hz, delta=3)
+
+    def test_a_file_with_two_tracks_is_not_sent(self):
+        f = self.t / "both.m4a"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=d=3", "-f", "lavfi", "-i", "sine=d=3", "-map", "0", "-map", "1", str(f)], check=True)
+        with self.assertRaisesRegex(ValueError, "more than one audio track"):
+            ear.cut(f)
+
     def test_no_piece_is_longer_than_it_may_be(self):
         with mock.patch.object(ear, "RATE", 8000):                                 # quicker, and the arithmetic is the same
             for secs in (1, 84, 85, 85.5, 86, 169, 170, 300):
@@ -101,7 +121,7 @@ class Ear(unittest.TestCase):
         self.assertLess(len(ear.cut("file:a.wav")), len(ear.cut("a.wav")))
         for name, text in (("list.m3u8", "#EXTM3U\n#EXTINF:5,\na.wav\n#EXT-X-ENDLIST\n"), ("list.mp3", "ffconcat version 1.0\nfile 'a.wav'\n")):
             Path(name).write_text(text)
-            with self.subTest(name), self.assertRaises(RuntimeError):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "no sound that ffmpeg can read"):
                 ear.cut(name)
 
     def test_a_hearing(self):
@@ -138,11 +158,11 @@ class Ear(unittest.TestCase):
         self.assertEqual(ear.ask("And again.", self.song, thread=THREAD)[1]["missing"], [])
 
     def test_whatever_else_it_did_is_said(self):
-        did = [{"type": "command_execution", "command": c} for c in ("/bin/bash -lc 'cat 1'", "cat 2", "pwd && cat 1", "/bin/bash -lc 'ls; cat 1'", "cat 1 /etc/hostname")]
+        did = [{"type": "command_execution", "command": c} for c in ("/bin/bash -lc 'cat 1'", "cat 2", "pwd && cat 1", "/bin/bash -lc 'ls; cat 1'", "cat 1 /etc/hostname", "cat 99")]
         did += [{"type": "reasoning", "text": "hm"}, {"type": "mcp_tool_call", "server": "files", "tool": "read"}, {"type": "web_search", "query": "a song"}]
         with mock.patch.dict(os.environ, DID="\n".join(json.dumps({"type": "item.completed", "item": i}) for i in did)):
             also = ear.ask("What happens?", self.song)[1]["also"]
-        self.assertEqual(also, ["pwd && cat 1", "/bin/bash -lc 'ls; cat 1'", "cat 1 /etc/hostname", "mcp_tool_call files read", "web_search a song"])
+        self.assertEqual(also, ["pwd && cat 1", "/bin/bash -lc 'ls; cat 1'", "cat 1 /etc/hostname", "cat 99", "mcp_tool_call files read", "web_search a song"])
 
     def test_a_reply_carries_no_sound(self):
         said, receipt = ear.ask("And the end?", thread=THREAD)

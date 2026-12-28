@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .files import free, write_new
 from .score import clock
-from .words import LINE_GAP_S, UNSPACED, align, drop_strays, joined, norm, parts, sung_lines
+from .words import HELD_S, LINE_GAP_S, UNSPACED, align, drop_strays, joined, norm, parts, sung_lines
 
 
 def compare(sheet, heard):
@@ -52,7 +52,7 @@ def compare(sheet, heard):
         idx.sort()
         if "".join(flat[i][2] for i in idx) == "".join(norm(w[2]) for w in words[a:b + 1]):
             agree.append((idx[0], idx[-1], a, b))               # anything looser is a place to listen: "can" and "can't" are much alike
-    places = []
+    places, spaced = [], 0
     edges = [(-1, -1, -1, -1), *agree, (len(flat), len(flat), len(words), len(words))]
     for before, nxt in zip(edges, edges[1:]):
         missing, extra = list(range(before[1] + 1, nxt[0])), list(range(before[3] + 1, nxt[2]))
@@ -61,16 +61,26 @@ def compare(sheet, heard):
         # Without its own words a place runs from the agreeing word before it to the one after, so both are heard.
         begin = words[extra[0]][0] if extra else words[before[2]][0] if before[3] >= 0 else 0.0
         end = words[extra[-1]][1] if extra else words[nxt[3]][1] if nxt[2] < len(words) else duration
+        end = min(max(end, begin + 0.1), max(duration, words[-1][1] if words else 0.0))
+        begin = max(0.0, min(begin, end - 0.1))
         ns = sorted({flat[i][0] for i in missing})
         if not ns and before[1] >= 0 and nxt[0] < len(flat) and flat[before[1]][0] == flat[nxt[0]][0]:
             ns = [flat[nxt[0]][0]]                              # added in the middle of a line
         last = flat[before[1]][0] + 1 if before[1] >= 0 else None
         where = (f"line {ns[0] + 1}" if len(ns) == 1 else f"lines {ns[0] + 1} to {ns[-1] + 1}") if ns else f"after line {last}" if last else "before the first line"
         same = bool(missing and extra) and "".join(flat[i][2] for i in missing) == "".join(norm(words[j][2]) for j in extra)
-        places.append({"begin": round(begin, 2), "end": round(max(end, begin + 0.1), 2),
+        if same:                                                # the same letters: only the spaces between them differ, unless the time between them is long
+            gap = lambda a, b: words[b][0] - min(words[a][1], words[a][0] + HELD_S)
+            line_before = before[1] >= 0 and flat[before[1]][0] == flat[missing[0]][0]
+            line_after = nxt[0] < len(flat) and flat[nxt[0]][0] == flat[missing[-1]][0]
+            if all(gap(j, j + 1) <= LINE_GAP_S / 2 for j in extra[:-1]) and (not line_before or gap(before[3], extra[0]) <= LINE_GAP_S) \
+                    and (not line_after or gap(extra[-1], nxt[2]) <= LINE_GAP_S):
+                spaced += len(missing)
+                continue
+        places.append({"begin": round(begin, 2), "end": round(end, 2),
                        "sheet": joined(flat[i][1] for i in missing), "heard": joined(words[j][2] for j in extra),
                        "where": where, "text": " / ".join(sheet.split("\n")[n].strip() for n in ns), "apart": same})
-    agreed = sum(j - i + 1 for i, j, _, _ in agree)
+    agreed = sum(j - i + 1 for i, j, _, _ in agree) + spaced
     return {"sheet_words": len(flat), "heard_words": len(words), "agree": agreed, "duration": duration, "places": places}
 
 
@@ -132,7 +142,7 @@ def main(argv=None):
     try:
         if a.notes:
             free(a.notes)
-        res = compare(a.sheet.read_text(encoding="utf-8"), json.loads(a.heard.read_text(encoding="utf-8")))
+        res = compare(a.sheet.read_text(encoding="utf-8-sig"), json.loads(a.heard.read_text(encoding="utf-8-sig")))
     except (OSError, ValueError) as e:
         sys.exit(str(e))
     print(json.dumps(res, indent=1, ensure_ascii=False) if a.json else told(res))
@@ -141,6 +151,7 @@ def main(argv=None):
     elif a.notes:
         try:                                                   # the path from the notes file's folder, which says less about whose machine this is
             sound = Path(os.path.relpath(a.recording.resolve(), a.notes.resolve().parent)).as_posix()
+            sound = "./" + sound if sound.startswith("~") else sound        # or it would mean somebody's home folder
             write_new(a.notes, json.dumps(as_notes(res, sound), indent=1, ensure_ascii=False) + "\n")
         except (OSError, ValueError) as e:
             sys.exit(str(e))

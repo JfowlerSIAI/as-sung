@@ -63,8 +63,8 @@ a Mac or on Windows.
 
 ### score and phrase
 
-They read the part of ABC notation that YuE2 writes. Tuplets, repeats, modes and the rest of ABC are refused, because a
-score read wrongly is worse than one that's refused.
+They read the part of ABC notation that YuE2 writes. Tuplets, repeats, an order of parts, modes and the rest of ABC are
+refused, because a score read wrongly is worse than one that's refused.
 
 ```bash
 python3 -m as_sung score examples/piano/score.abc --bars
@@ -107,7 +107,8 @@ A notes file can name any sound file on your machine, so serve only one you trus
 
 Without `--send` it tells you what would go and stops. With it, the sound goes through your own Codex account, and Codex
 keeps the conversation with the sound in it. The model is asked to use nothing but the sound. Codex's sandbox keeps it
-from changing your files and not from reading them, and anything else it did is listed under its answer.
+from changing your files and not from reading them, and whatever else Codex reports that it did is listed under its
+answer.
 
 It depends on a part of Codex that nobody has promised to keep, so an update can break it. When Codex's log doesn't show
 the whole sound, it says so, and what the model wrote is not to be used.

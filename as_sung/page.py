@@ -43,6 +43,7 @@ import json
 import math
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import wave
@@ -50,7 +51,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import score as planned
-from .files import as_input
+from .files import as_input, tracks
 from .score import clock
 
 HERE = Path(__file__).resolve().parent
@@ -94,7 +95,11 @@ def playable(path):
 
 def where(p, notes_path):
     """A path in a notes file: from that file's folder, unless it begins with / or ~."""
-    p = Path(str(p)).expanduser()
+    p = str(p)
+    try:
+        p = Path(p).expanduser() if p.startswith("~") else Path(p)
+    except RuntimeError:                                       # ~mix.wav is a file's name, and nobody's home
+        p = Path(p)
     return p if p.is_absolute() else Path(notes_path).resolve().parent / p
 
 
@@ -102,7 +107,12 @@ _lengths = {}
 
 
 def length(path):
-    """A recording's length in seconds, or None when it cannot be measured. Measured once for each state of the file."""
+    """A recording's length in seconds, or None when it cannot be measured."""
+    return measured(path)[0]
+
+
+def measured(path):
+    """(its length or None, whether the file itself says so rightly). Measured once for each state of the file."""
     st = path.stat()
     key = (str(path), st.st_mtime_ns, st.st_size)
     if key not in _lengths:
@@ -115,16 +125,22 @@ def _length(path):
         r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", *as_input(path)],
                            capture_output=True, text=True, timeout=30)
         secs = float(r.stdout.strip())
-        return secs if math.isfinite(secs) and secs > 0 else None
-    except (OSError, ValueError, subprocess.SubprocessError):
+        if path.suffix.lower() == ".mp3":                      # an MP3 may not say how long it is, and then this was a guess: count it
+            r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0", *as_input(path)],
+                               capture_output=True, text=True, timeout=60)
+            at, long = r.stdout.split()[-1].split(",")[:2]
+            counted = float(at) + float(long)
+            return counted, abs(counted - secs) < 0.5
+        return (secs, True) if math.isfinite(secs) and secs > 0 else (None, True)
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
         pass
     if path.suffix.lower() == ".wav":
         try:
             with wave.open(str(path)) as w:
-                return w.getnframes() / w.getframerate()
+                return w.getnframes() / w.getframerate(), True
         except (OSError, wave.Error, EOFError):
             pass
-    return None
+    return None, True
 
 
 def read(notes_path):
@@ -132,7 +148,7 @@ def read(notes_path):
     a second look that stop nothing. A sentence that is wrong stays in the doc with its reasons, so the page can still
     show the writing. Raises ValueError only when the file is not a notes file at all."""
     try:
-        raw = json.loads(Path(notes_path).read_text(encoding="utf-8"))
+        raw = json.loads(Path(notes_path).read_text(encoding="utf-8-sig"))
     except OSError as e:
         raise ValueError(f"cannot be read: {e.strerror}") from e              # its words go to the page, so they hold no path
     except ValueError as e:
@@ -172,6 +188,9 @@ def read(notes_path):
             elif not playable(path):
                 mine.append(f"its recording is a {path.resolve().suffix or 'file with no ending'}, which the page cannot play")
                 path = None
+            elif length(path) is None and shutil.which("ffprobe"):
+                mine.append("its recording doesn't seem to hold any sound")
+                path = None
         if path is not None:
             key = str(path.resolve())
             if key not in index:
@@ -179,6 +198,14 @@ def read(notes_path):
                     lengths[key] = length(path)
                     if lengths[key] is None:
                         odd.append(f"note {i}: its recording's length could not be measured, so no time was checked against it")
+                    if not measured(path)[1]:
+                        odd.append(f"note {i}: its MP3 doesn't say how long it is, so a browser may play the wrong place. A copy that does: "
+                                   "ffmpeg -i in.mp3 -map 0:a -c copy out.mp3")
+                    try:
+                        if tracks(path) > 1:
+                            odd.append(f"note {i}: its recording holds more than one audio track, and the browser may play another than the one that's drawn")
+                    except OSError:
+                        pass
                 index[key] = len(recs)
                 recs.append({"path": path, "name": None, "dur": lengths[key], "marks": [], "voice": None, "score": None, "score_starts": None})
             rec, dur = index[key], lengths[key]
@@ -212,7 +239,7 @@ def read(notes_path):
                     odd.append(f"note {i}: where its score starts: {e} (0 is used)")
             if recs[rec]["score"] is not None:
                 try:
-                    planned.parse(recs[rec]["score"].read_text(encoding="utf-8"))
+                    planned.parse(recs[rec]["score"].read_text(encoding="utf-8-sig"))
                 except (OSError, ValueError) as e:
                     odd.append(f"note {i}: its score can't be read (the page does without it): {e}")
                     recs[rec]["score"] = None
@@ -327,7 +354,7 @@ def _score(f, starts):
     """The planned notes of the lead (or of the first part, when no part is called Vocal) and the chord names, moved to
     the recording's clock. None for a score that can't be read."""
     try:
-        sc = planned.parse(f.read_text(encoding="utf-8"))
+        sc = planned.parse(f.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return None
     voice = planned.LEAD if planned.LEAD in sc["bars"] else next(iter(sc["bars"]), None)

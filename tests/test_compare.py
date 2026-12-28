@@ -8,6 +8,7 @@ from pathlib import Path
 
 from as_sung import compare as C
 from as_sung import page
+from as_sung.phrase import tones
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "piano"
 SHEET = "[Verse]\nZe keeps the count in chalk\nnine thousand tins to seal\n\n[Chorus]\nstop the line at dawn"
@@ -74,6 +75,15 @@ class Compare(unittest.TestCase):
     def test_two_halves_of_a_word_half_a_minute_apart(self):
         self.assertGreater(len(differs("I cannot stay", heard((1, "I can"), (35, "not stay")))), 0)
 
+    def test_one_word_heard_as_three(self):
+        res = C.compare("I go nonetheless", heard((0, "I go none the less")))
+        self.assertEqual((res["places"], res["agree"]), ([], 3))
+        self.assertEqual([p["apart"] for p in C.compare("I go nonetheless", heard((0, "I go"), (9, "none the less")))["places"]], [True])
+
+    def test_a_place_never_runs_past_the_recording(self):
+        res = C.compare("Hello dear", {"words": [[4, 4.5, "Hello"], [4.96, 5.0, "there"]], "duration": 5.0})
+        self.assertEqual([(p["begin"], p["end"]) for p in res["places"]], [(4.9, 5.0)])
+
     def test_more_than_a_song(self):
         with self.assertRaises(ValueError):
             C.compare("a b " * 1500, {"words": [[0, 1, "a"]] * 3000, "duration": 1})
@@ -125,6 +135,23 @@ class Command(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit) as e:
             self.run_it(EXAMPLE / "lyrics.txt", EXAMPLE / "heard.json", "--notes", Path(d) / "n.json", "--recording", Path(d) / "gone.wav")
         self.assertIn("no such file", str(e.exception))
+
+    def test_a_recording_in_a_folder_named_like_a_home(self):
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d)
+            for i, rec in enumerate((t / "~" / "take.wav", t / "~mix.wav")):
+                rec.parent.mkdir(exist_ok=True)
+                tones([(0, 44, 60)], 0, 44, rec)
+                self.run_it(EXAMPLE / "lyrics.txt", EXAMPLE / "heard.json", "--notes", t / f"n{i}.json", "--recording", rec)
+                doc, wrong, _ = page.read(t / f"n{i}.json")
+                self.assertEqual((wrong, doc["recordings"][0]["path"].resolve()), ([], rec.resolve()))
+
+    def test_a_sheet_from_a_windows_editor(self):
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d)
+            (t / "l.txt").write_bytes(b"\xef\xbb\xbf[Verse]\r\nHello\r\n")
+            (t / "h.json").write_text(json.dumps(heard((0, "Hello"))))
+            self.assertIn("1 words on the sheet, 1 heard. No place differs.", self.run_it(t / "l.txt", t / "h.json")[0])
 
     def test_no_places_no_notes_file_and_it_says_so(self):
         with tempfile.TemporaryDirectory() as d:

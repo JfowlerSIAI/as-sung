@@ -50,6 +50,14 @@ class Hear(unittest.TestCase):
         late = [[a + .1, b + .1, w, p] for a, b, w, p in sung]
         self.assertEqual(len(hear.join(sung, late, 25, 30)), 4)
 
+    def test_two_clocks_a_third_of_a_second_apart(self):
+        first, second = ([[t, round(t + .3, 2), "no", .9] for t in ts] for ts in ((26.8, 27.2, 27.6, 28.0), (27.15, 27.55, 27.95, 28.35)))
+        self.assertEqual(len(hear.join(first, second, 25, 30)), 4)
+
+    def test_time_runs_one_way(self):
+        got = hear.join([[27.6, 27.9, "come", .9]], [[26.9, 27.1, "come", .9], [27.2, 27.5, "back", .9], [31, 31.3, "home", .9]], 25, 30)
+        self.assertEqual([(w[0], w[2]) for w in got], [(27.6, "come"), (27.6, "back"), (31, "home")])
+
     def test_two_windows_that_agree_on_nothing(self):
         self.assertEqual([w[2] for w in hear.join([[26, 26.4, "a", .9], [28, 28.4, "b", .9]], [[26.1, 26.5, "c", .9], [28.1, 28.5, "d", .9]], 25, 30)], ["a", "d"])
 

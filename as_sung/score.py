@@ -91,6 +91,8 @@ def parse(text):
             m = re.fullmatch(r"Q:\s*(\d+)/(\d+)\s*=\s*(\d+(?:\.\d+)?)", line)
             if not m or not float(m[3]):
                 raise ValueError(f"tempo not understood: {line} (write it as Q:1/4=96)")
+            if clock and not tempos:                                  # music came before the first tempo, at the usual one
+                tempos.append({"t": 0.0, "bpm": bpm})
             bpm = float(m[3]) * _fraction(m, 1, line) / 0.25        # as quarter notes a minute
             tempos.append({"t": round(max(clock.values(), default=0.0), 4), "bpm": bpm})
             continue
@@ -130,7 +132,9 @@ def parse(text):
             section = line[1:].strip().lower()
             sections.append({"t": round(max(clock.values(), default=0.0), 4), "name": section})
             continue
-        if HEADER.match(line):                            # X:, T: and the like
+        if HEADER.match(line):
+            if line[0] not in "ABCDFGHNORSTWXZrw":        # a title or a remark can be passed over; an order of parts or a macro changes the music
+                raise ValueError(f"not understood: {line[:60]}")
             continue
         if unfinished:
             raise ValueError(f"a line of music has to end with a bar line: {unfinished[-60:]!r}")
@@ -205,7 +209,7 @@ def parse(text):
             unfinished = line
     return {"bpm": tempos[0]["bpm"] if tempos else bpm, "end": round(max(clock.values(), default=0.0), 3), "notes": notes, "sections": sections,
             "chords": chords, "bars": {v: [round(x, 4) for x in b] for v, b in bars.items()}, "key": key_as, "meter": meter_as,
-            "tempos": tempos, "unfinished": bool(unfinished)}
+            "tempos": tempos, "unfinished": bool(unfinished), "ends": {v: round(t, 4) for v, t in clock.items()}}
 
 
 def triad(name):
@@ -383,7 +387,7 @@ def main(argv=None):
     ap.add_argument("--tones", type=Path, metavar="OUT.wav", help="write every part as plain tones to a new file, to hear the plan (chord names aren't played)")
     a = ap.parse_args(argv)
     try:
-        text = a.score.read_text(encoding="utf-8")
+        text = a.score.read_text(encoding="utf-8-sig")
         s = parse(text)
         if a.voice not in s["bars"]:
             sys.exit(f"{a.score}: no part called {a.voice}. It has {', '.join(s['bars']) or 'no music'}.")

@@ -80,6 +80,10 @@ def weigh(old_text, new_text, first, last, voice=LEAD):
     inside = lambda n: n["voice"] == voice and t0 <= n["t"] < t1       # the same clock, rounded the same way, on both sides
     out_old = sorted(key_note(n) for n in old["notes"] if not inside(n))
     out_new = sorted(key_note(n) for n in new["notes"] if not inside(n))
+    # a note that begins in the place and is tied out of it sounds in the next bar too, and there it must be what it was
+    tails = lambda sc: sorted((round(n["t"] + n["d"], 2), n["midi"]) for n in sc["notes"] if inside(n) and n["t"] + n["d"] > t1 + 1e-3)
+    if out_old == out_new and tails(old) != tails(new):
+        res["why"].append("a note tied out of the place is another note now, and so the bar after the place has changed; end the place on the note it had, or take in the next bar")
     if out_old != out_new:
         moved = sorted(set(out_old) ^ set(out_new), key=lambda n: (n[1], n[0]))[:3]
         res["why"].append("notes outside the place changed (a tie that reaches in or out of it does this): "
@@ -91,7 +95,7 @@ def weigh(old_text, new_text, first, last, voice=LEAD):
     res["chords_in_place"] = {"was": [c[1:] for c in ch(old) if in_place(c)], "now": [c[1:] for c in ch(new) if in_place(c)]}
     res["chords_in_place"]["same"] = res["chords_in_place"]["was"] == res["chords_in_place"]["now"]
     holds = lambda sc: next((c[1] for c in reversed(ch(sc)) if c[0] == voice and c[2] < t1), None)       # the chord the place ends on
-    if last < len(ob[voice]) - 1 and holds(old) != holds(new) and not any(c[0] == voice and c[2] == t1 for c in ch(new)):
+    if old["ends"][voice] > t1 + 1e-3 and holds(old) != holds(new) and not any(c[0] == voice and c[2] == t1 for c in ch(new)):
         res["why"].append(f"the last chord of the place would carry on past it ({holds(old)} became {holds(new)}), because bar {last + 1} "
                           "names no chord as it begins; take in the bars up to the next chord name, or end on the old chord")
     if old["sections"] != new["sections"]:
@@ -170,9 +174,9 @@ def main(argv=None):
     try:
         for f in made:
             free(f)
-        old_text = a.score.read_text(encoding="utf-8")
+        old_text = a.score.read_text(encoding="utf-8-sig")
         parse(old_text)
-        new_text = lay(old_text, first, last, a.new if a.new is not None else a.new_file.read_text(encoding="utf-8"), a.voice)
+        new_text = lay(old_text, first, last, a.new if a.new is not None else a.new_file.read_text(encoding="utf-8-sig"), a.voice)
     except (OSError, ValueError) as e:
         sys.exit(f"Refused: {e}")
     res = weigh(old_text, new_text, first, last, a.voice)

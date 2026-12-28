@@ -11,7 +11,7 @@ account under OpenAI's terms. Don't send a recording that isn't yours to send.
 What to know about it:
 
 - The model is *asked* to use nothing but the sound. It runs in Codex's read-only sandbox, which keeps it from changing
-  your files and not from reading them. Anything else it did is listed after its answer.
+  your files and not from reading them. Whatever else Codex reports that it did is listed after its answer.
 - The sound goes as 24 kHz mono at 64 kb/s, in pieces of up to 85 seconds with a second in common. Stereo and fine tone
   are lost, and a word near a join can be.
 - The receipt says that every piece is in Codex's log, given to the model as sound. It doesn't say that a word was heard,
@@ -35,7 +35,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .files import as_input, free, write_new
+from .files import as_input, free, tracks, write_new
 from .score import clock
 
 MODEL = "gpt-6.3-astra"                      # the one that heard, through Codex, when we last ran this (2026-12-28)
@@ -62,16 +62,29 @@ def cut(path, start=0.0, seconds=None):
         raise ValueError(f"it can't begin at {start:g} s")
     if seconds is not None and not (math.isfinite(seconds) and seconds > 0):
         raise ValueError(f"{seconds:g} s is not a length")
-    p = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{start:.3f}", *as_input(path), "-t", f"{min(seconds or MAX_S + 1, MAX_S + 1):.3f}",
-                        "-map", "0:a:0", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "pipe:1"], capture_output=True)
-    if p.returncode:
-        raise RuntimeError(f"ffmpeg could not read {path.name}: {p.stderr.decode(errors='replace')[-300:].strip()}")
-    length = len(p.stdout) / (2 * RATE)
+    n = tracks(path)
+    if n != 1:
+        raise ValueError(f"{path.name} holds {'more than one audio track. Make a file with the one you mean' if n else 'no sound that ffmpeg can read'}")
+    # Played from its beginning and counted, because a jump into some files lands in another place and doesn't say so.
+    skip, want = round(start * RATE) * 2, round(min(seconds or MAX_S + 1, MAX_S + 1) * RATE) * 2
+    with tempfile.TemporaryFile() as err, subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", *as_input(path), "-map", "0:a:0", "-ac", "1", "-ar", str(RATE),
+                                                            "-f", "s16le", "pipe:1"], stdout=subprocess.PIPE, stderr=err) as p:
+        before = 0
+        while before < skip and (got := p.stdout.read(min(1 << 20, skip - before))):
+            before += len(got)
+        samples = p.stdout.read(want) if before == skip else b""
+        if len(samples) == want:
+            p.kill()                                             # there is more, and nobody asked for it
+        elif p.wait():
+            err.seek(0)
+            raise RuntimeError(f"ffmpeg could not read {path.name}: {err.read().decode(errors='replace')[-300:].strip()}")
+    length = len(samples) / (2 * RATE)
     if length < MIN_S:
-        raise ValueError(f"{path.name} has {length:.1f} s of sound from {start:g} s, and this wants a second at least")
+        raise ValueError(f"{path.name} has {length:.1f} s of sound from {start:g} s, and this wants a second at least. The recording ends at {clock((before + len(samples)) / (2 * RATE))}"
+                         if len(samples) < want else f"{length:g} s is too short; this wants a second at least")
     if length > MAX_S + .01:
         raise ValueError(f"{path.name} runs for more than {MAX_S // 60} minutes from {start:g} s. Choose a stretch with --from and --for")
-    return p.stdout
+    return samples
 
 
 def pieces(samples, start=0.0):
@@ -133,9 +146,10 @@ def arrived(thread, sessions=None, after=None):
     return got
 
 
-def fetched(command):
-    """Whether a command does nothing but read one of the pieces, as the letter asked."""
-    return bool(re.fullmatch(r"""(?:\S*/)?(?:ba|z|da)?sh -l?c (['"]?)cat \d+\1|cat \d+""", command.strip()))
+def fetched(command, n):
+    """Whether a command does nothing but read one of the n pieces, as the letter asked."""
+    m = re.fullmatch(r"""(?:\S*/)?(?:ba|z|da)?sh -l?c (['"]?)cat (\d+)\1|cat (\d+)""", command.strip())
+    return bool(m) and 1 <= int(m[2] or m[3]) <= n
 
 
 def find_codex():
@@ -188,7 +202,7 @@ def ask(question, audio=None, start=0.0, seconds=None, effort="low", thread=None
             if kind == "agent_message":
                 said = item.get("text") or said                     # the last message is the answer
             elif kind == "command_execution":
-                if not (parts and fetched(item.get("command") or "")):
+                if not fetched(item.get("command") or "", len(parts)):
                     also.append(item.get("command") or kind)
             elif kind not in QUIET:
                 also.append(" ".join(str(item[k]) for k in ("type", "server", "tool", "query", "message") if item.get(k)) or "something without a name")
