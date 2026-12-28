@@ -1,0 +1,3 @@
+faster-whisper==1.2.1
+# faster-whisper 1.2.1 opens files in a way that av 19 no longer allows
+av==18.0.0

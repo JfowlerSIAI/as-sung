@@ -1,0 +1,476 @@
+<!doctype html>
+<!-- Sentences about a recording that can be played (page.py serves this). The sentence is the thing, and what is drawn
+     under it stays quiet until it's touched. A touch plays from a little before the sentence's beginning. The sentence is
+     lit to its end; there the light leaves it, and the recording goes on. Every playhead here reads the audio's own clock:
+     nothing on this page keeps time of its own. ?pretend=2:140.5 draws the page as if the second sentence had been
+     touched and the recording stood at 140.5 s, without a sound, for taking a picture of it. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Places to listen</title>
+<style>
+  @font-face { font-family: Newsreader; src: url(fonts/Newsreader.ttf); font-style: normal; font-weight: 200 800; }
+  @font-face { font-family: Newsreader; src: url(fonts/Newsreader-Italic.ttf); font-style: italic; font-weight: 200 800; }
+  @font-face { font-family: "IBM Plex Mono"; src: url(fonts/IBMPlexMono-Regular.ttf); }
+  :root { --amber: #FFC04D; --peach: #FFD8A6; --cream: #fff3df; --dim: #8fa3b8; --moon: #86d3df; --sky: #152334; }
+  html { background: #0a1421; scrollbar-color: #24384f transparent; }
+  body { margin: 0; color: var(--peach); font-family: Newsreader, Georgia, serif;
+         background: linear-gradient(var(--sky) 0, #111d2e 30rem, #0a1421 78rem) no-repeat #0a1421; min-height: 100vh; overflow-x: clip; }
+
+  /* the head: a line of sound with one place in it lit */
+  #head { max-width: 58rem; margin: 0 auto; padding: 2.2rem 1.4rem 0; box-sizing: border-box; }
+  #thread { display: block; width: 100%; height: 6.5rem; }
+  #titles { position: relative; max-width: 58rem; margin: .9rem auto 0; padding: 0 1.4rem; box-sizing: border-box; }
+  .col { display: grid; grid-template-columns: 12rem minmax(0, 1fr); column-gap: 1.9rem; }
+  .col > .body { grid-column: 2; min-width: 0; }
+  h1 { font-weight: 300; font-size: 2.55rem; line-height: 1.04; margin: 0; color: var(--cream); letter-spacing: -.005em;
+       text-shadow: 0 2px 22px rgba(10,20,33,.9); }
+  #by { font-style: italic; color: #ffcf8a; margin: .45rem 0 0; font-size: 1.08rem; }
+  #how { font-style: italic; color: var(--dim); margin: 1.05rem 0 0; font-size: 1rem; line-height: 1.4; max-width: 36rem; }
+  #preface { color: #ecdcc4; font-size: 1.16rem; line-height: 1.45; margin: 1.5rem 0 0; max-width: 38rem; }
+
+  main { max-width: 58rem; margin: 1.9rem auto 0; padding: 0 1.4rem 1rem; box-sizing: border-box; }
+  .rec { margin: 0 0 3.1rem; }
+  .touch { cursor: pointer; outline: none; position: relative; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .touch::before { content: ""; position: absolute; inset: -1.2rem -2.4rem; border-radius: 26px; opacity: 0; transition: opacity .35s;
+                   background: radial-gradient(ellipse closest-side at 50% 50%, rgba(255,192,77,.10), rgba(255,192,77,.05) 55%, rgba(255,192,77,0)); pointer-events: none; }
+  .touch:hover::before, .touch.on::before, .touch:focus-visible::before { opacity: 1; }
+  .touch:focus-visible::after { content: ""; position: absolute; inset: -.1rem -1.1rem; border-radius: 26px; pointer-events: none;
+                                box-shadow: 0 0 0 1.5px rgba(255,192,77,.55), 0 0 22px rgba(255,192,77,.16); }
+  .note { border-radius: 22px; padding: .85rem 0 .5rem; margin: 0 0 .15rem; position: relative; }
+  .place { text-align: right; padding-top: .42rem; position: relative; }
+  .place .name { display: block; font-style: italic; color: #f0cf9c; font-size: 1.02rem; line-height: 1.2; }
+  .place .when { display: block; font-family: "IBM Plex Mono", monospace; font-size: .7rem; letter-spacing: .05em; color: var(--dim); margin-top: .34rem;
+                 font-variant-numeric: tabular-nums; transition: color .3s; }
+  .touch.on .place .when, .touch.going .place .when { color: var(--amber); }
+  .place .what { position: absolute; right: 0; font-style: italic; font-size: .84rem; color: #71869c; white-space: nowrap; line-height: 1; }
+  .says { margin: 0; font-size: 1.44rem; line-height: 1.38; color: #f4e4cb; transition: color .5s, text-shadow .5s; position: relative; }
+  .says em, #preface em { font-style: italic; }
+  .note.on .says { color: #fff7e8; text-shadow: 0 0 22px rgba(255,192,77,.3); }
+  .who { font-style: italic; color: var(--dim); font-size: .98rem; margin: .3rem 0 0; }
+  .cant { font-style: italic; color: #b9a58d; font-size: .98rem; margin: .45rem 0 0; }
+  canvas { display: block; width: 100%; }
+  canvas.near { height: 104px; margin-top: .5rem; position: relative; }
+  /* other places of the same recording, set beside the sentence: one strip each, on one scale */
+  .strip { padding: .12rem 0; }
+  .strip .place { padding-top: .5rem; }
+  .strip .place .words { display: block; font-style: italic; color: #b9c7d6; font-size: .95rem; line-height: 1.15; transition: color .3s; }
+  .strip.on .place .words, .strip.going .place .words { color: #ffd591; }
+  canvas.by { height: 44px; position: relative; }
+  .whole { margin-top: .55rem; }
+  .whole .place { padding-top: .78rem; }
+  .line { display: flex; align-items: center; gap: .8rem; }
+  .pp { flex: none; width: 2.15rem; height: 2.15rem; border-radius: 50%; border: 0; cursor: pointer; padding: 0; position: relative;
+        background: radial-gradient(circle at 50% 40%, rgba(255,192,77,.2), rgba(255,192,77,.05) 70%); box-shadow: 0 0 0 1px rgba(255,192,77,.3); transition: box-shadow .3s, background .3s; }
+  .pp:hover, .pp:focus-visible { box-shadow: 0 0 0 1.5px rgba(255,192,77,.7), 0 0 16px rgba(255,192,77,.25); outline: none; }
+  .pp::before { content: ""; position: absolute; left: 54%; top: 50%; transform: translate(-50%, -50%); border-style: solid;
+                border-width: .36rem 0 .36rem .58rem; border-color: transparent transparent transparent var(--amber); border-radius: 2px; }
+  .pp.on::before { left: 50%; width: .16rem; height: .7rem; border: 0; border-left: .2rem solid var(--amber); border-right: .2rem solid var(--amber); border-radius: 1px; }
+  canvas.all { height: 50px; flex: 1; min-width: 0; cursor: pointer; touch-action: none; }
+  .clock { flex: none; font-family: "IBM Plex Mono", monospace; font-size: .7rem; letter-spacing: .04em; color: var(--dim); min-width: 6.6rem; text-align: right;
+           font-variant-numeric: tabular-nums; }
+  #key { max-width: 58rem; margin: 0 auto; padding: 0 1.4rem 4.5rem; box-sizing: border-box; }
+  #key p { font-style: italic; color: #7f93a8; font-size: .95rem; line-height: 1.5; margin: 0 0 .5rem; max-width: 38rem; }
+  #key p.wrong { color: #c9a98a; }
+  @media (max-width: 760px) {
+    .col { display: block; }
+    .touch::before, .touch:focus-visible::after { inset: -.5rem -.9rem; }
+    .place { text-align: left; padding-top: 0; margin-bottom: .3rem; }
+    .place .name, .place .when { display: inline; margin-right: .7rem; }
+    .place .what { display: none; }
+    .strip .place { padding-top: .35rem; margin-bottom: 0; }
+    .whole .place { margin-bottom: 0; }
+    h1 { font-size: 2.05rem; }
+    .says { font-size: 1.27rem; }
+    #titles { margin-top: .5rem; }
+    .clock { min-width: 5.6rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { .touch::before, .says, .place .when, .pp, .strip .place .words { transition: none; } }
+</style>
+<header>
+  <div id="head"><canvas id="thread" aria-hidden="true"></canvas></div>
+  <div id="titles"><div class="col"><div class="body">
+    <h1 id="title">&nbsp;</h1>
+    <p id="by"></p>
+    <p id="how">Touch a sentence to hear its place. Where its place ends the light leaves it, and the recording goes on. Touch it again, or press Escape, to stop.</p>
+    <p id="preface" hidden></p>
+  </div></div></div>
+</header>
+<main id="notes"></main>
+<footer id="key"><div class="col"><div class="body" id="keys"></div></div></footer>
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const em = s => esc(s).replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const clockOf = (t, tenth = true) => {
+  t = Math.max(0, t); if (tenth) t = Math.floor(t * 10 + 1e-6) / 10;
+  const m = Math.floor(t / 60), s = t - 60 * m;
+  return m + ":" + (tenth ? (s < 10 ? "0" : "") + s.toFixed(1) : String(Math.floor(s)).padStart(2, "0"));
+};
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const RISE = .4;       // seconds over which the sound comes up at the start of a place's room
+
+let D = null;
+const recs = [], notes = [], places = [];      // a place is a sentence, or a strip set beside one: something to touch
+let cur = null;        // what is sounding: {rec, from: the place it was started from or null, closing, fake}
+let raf = 0, last = 0;
+
+const timeOf = rec => cur && cur.rec === rec && cur.fake != null ? cur.fake : rec.au.currentTime || 0;
+const sounding = rec => !!(cur && cur.rec === rec && !cur.closing);
+const mine = p => !!(cur && cur.from === p && !cur.closing);                 // started from this place and still sounding
+const lit = p => mine(p) && timeOf(p.rec) <= p.end + .02;                    // and the playhead has not yet left its place
+
+// ---------- sound: one thing at a time, and the audio's own clock
+function begin(rec, t, from) {
+  if (rec.failed) return;
+  if (cur && cur.rec !== rec) { cur.rec.au.pause(); cur.rec.au.volume = 1; }
+  const au = rec.au;
+  cur = { rec, from };
+  au.volume = from && from.begin - t > .05 ? 0 : 1;
+  try { au.currentTime = t; } catch (e) { /* before its length is known the browser keeps the place and starts there */ }
+  const p = au.play();
+  if (p) p.catch(() => { if (cur && cur.rec === rec && au.paused) { au.volume = 1; cur = null; wake(); } });
+  wake();
+}
+function stop(soft) {
+  if (!cur) return;
+  if (soft && !document.hidden && cur.fake == null) { if (!cur.closing) cur.closing = performance.now(); return wake(); }
+  cur.rec.au.pause(); cur.rec.au.volume = 1; cur = null; wake();
+}
+function rise() {      // the room before a place comes up out of quiet, so a word caught half-way is not heard (from every frame and from timeupdate)
+  if (!cur || cur.closing || cur.fake != null) return;
+  const p = cur.from, au = cur.rec.au;
+  if (p && p.begin - p.a > .05 && au.currentTime < p.a + RISE) au.volume = clamp((au.currentTime - p.a) / RISE, .04, 1);
+  else if (au.volume !== 1) au.volume = 1;
+}
+function press(p) {
+  if (!p.ok) return;
+  if (mine(p)) return stop(true);                      // touched again: it stops
+  begin(p.rec, p.a, p);
+}
+
+// ---------- drawing
+function fit(cv) {
+  const r = cv.getBoundingClientRect(), d = Math.min(2.5, window.devicePixelRatio || 1);
+  const w = Math.max(20, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
+  if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+  const g = cv.getContext("2d");
+  g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+  return [g, w, h];
+}
+// a mirrored soft shape, as thick as the sound is loud; a plain thread when nobody could measure it
+function shape(g, L, x0, x1, yc, H) {
+  if (!L || L.length < 2) { g.beginPath(); g.rect(x0, yc - .8, x1 - x0, 1.6); return; }
+  const n = L.length, X = i => x0 + (x1 - x0) * i / (n - 1), Y = v => Math.max(.75, Math.pow(v / 100, .62) * H);
+  g.beginPath(); g.moveTo(X(0), yc - Y(L[0]));
+  for (let i = 1; i < n; i++) g.quadraticCurveTo(X(i - 1), yc - Y(L[i - 1]), (X(i - 1) + X(i)) / 2, yc - (Y(L[i - 1]) + Y(L[i])) / 2);
+  g.lineTo(X(n - 1), yc - Y(L[n - 1])); g.lineTo(X(n - 1), yc + Y(L[n - 1]));
+  for (let i = n - 1; i > 0; i--) g.quadraticCurveTo(X(i), yc + Y(L[i]), (X(i - 1) + X(i)) / 2, yc + (Y(L[i - 1]) + Y(L[i])) / 2);
+  g.lineTo(X(0), yc + Y(L[0])); g.closePath();
+}
+function feather(g, w, h, edge, x1 = w) {     // nothing here ends on a hard edge: what is drawn so far thins out toward the sides
+  const m = g.createLinearGradient(0, 0, x1, 0), e = Math.min(.2, edge / x1);
+  m.addColorStop(0, "rgba(0,0,0,0)"); m.addColorStop(e, "#000"); m.addColorStop(1 - e, "#000"); m.addColorStop(1, "rgba(0,0,0,0)");
+  g.save(); g.globalCompositeOperation = "destination-in"; g.fillStyle = m; g.fillRect(0, 0, w, h); g.restore();
+}
+function bead(g, x, y, k) {
+  const r = 9, glow = g.createRadialGradient(x, y, 0, x, y, r);
+  glow.addColorStop(0, `rgba(255,243,223,${.95 * k})`); glow.addColorStop(.3, `rgba(255,200,96,${.75 * k})`); glow.addColorStop(1, "rgba(255,192,77,0)");
+  g.fillStyle = glow; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+}
+function thread(g, x, y0, y1, rgb, a, width) {      // a soft upright thread that fades at both ends
+  const v = g.createLinearGradient(0, y0, 0, y1);
+  v.addColorStop(0, `rgba(${rgb},0)`); v.addColorStop(.22, `rgba(${rgb},${a})`); v.addColorStop(.78, `rgba(${rgb},${a})`); v.addColorStop(1, `rgba(${rgb},0)`);
+  g.strokeStyle = v; g.lineWidth = width; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke();
+}
+// the notes the score planned between a and b: a dash each, higher when the note is higher
+function dashes(g, sc, a, b, X, lo, hi, top, band, t, here, k, p) {
+  g.lineCap = "round";
+  for (const m of sc.notes) {
+    if (m[0] >= b || m[0] + m[1] <= a) continue;
+    const xa = X(Math.max(a, m[0])) + 1.5, xb = Math.max(xa + .5, X(Math.min(b, m[0] + m[1])) - 1.5), y = top + (hi - m[2]) / (hi - lo) * band;
+    const now = here && t >= m[0] && t < m[0] + m[1], inPlace = !p || (m[0] + m[1] > p.begin && m[0] < p.end);
+    g.lineWidth = now ? 3.6 : 2.8;
+    g.strokeStyle = now ? "#fff3df" : `rgba(255,214,150,${(inPlace ? .5 : .28) + .34 * k})`;
+    g.shadowColor = "rgba(255,192,77,.9)"; g.shadowBlur = now ? 9 : 0;
+    g.beginPath(); g.moveTo(xa, y); g.lineTo(xb, y); g.stroke();
+  }
+  g.shadowBlur = 0;
+}
+function range(sc, spans) {      // the lowest and highest planned note in view, never squeezed to less than a fifth
+  let lo = Infinity, hi = -Infinity;
+  for (const m of sc.notes) if (spans.some(([a, b]) => m[0] < b && m[0] + m[1] > a)) { lo = Math.min(lo, m[2]); hi = Math.max(hi, m[2]); }
+  if (lo > hi) return null;
+  if (hi - lo < 7) { const mid = (hi + lo) / 2; lo = mid - 3.5; hi = mid + 3.5; }
+  return [lo, hi];
+}
+function chordNames(g, sc, a, b, X, y, t, here, k) {      // the chords the score planned, by name, where each begins
+  if (!sc || !sc.chords.length) return;
+  g.font = '10.5px "IBM Plex Mono", monospace'; g.textBaseline = "middle"; g.textAlign = "left";
+  let free = -1e9;
+  sc.chords.forEach((c, i) => {
+    const c1 = c[1] != null ? c[1] : (sc.chords[i + 1] ? sc.chords[i + 1][0] : c[0] + 2);
+    if (c1 <= a || c[0] >= b) return;
+    const x = Math.max(4, X(c[0]) + 2), now = here && t >= c[0] && t < c1;
+    if (x < free && !now) return;
+    g.fillStyle = now ? "rgba(255,243,223,.98)" : `rgba(190,214,232,${.36 + .36 * k})`;
+    g.fillText(c[2], x, y); free = x + g.measureText(c[2]).width + 9;
+  });
+}
+
+// the stretch under a sentence: its place, with the room before it and a little past its end
+function drawNear(n) {
+  const [g, w, h] = fit(n.cv), rec = n.rec, k = n.glow, a = n.a, b = n.b, X = t => (t - a) / (b - a) * w;
+  const here = !!(cur && cur.rec === rec), t = timeOf(rec), inView = here && t >= a - .05 && t <= b + .05;
+  const sc = rec.score, pr = sc ? range(sc, [[a, b]]) : null;
+  const yc = pr ? h * .7 : h * .56, H = pr ? h * .2 : h * .3;
+  const x0 = X(n.begin), x1 = X(n.end);
+  // the place itself, as a warm wash with soft ends
+  const f = Math.min(22, Math.max(6, (x1 - x0) / 4)), wash = g.createLinearGradient(x0 - f, 0, x1 + f, 0), L = x1 - x0 + 2 * f, wa = .11 * k;
+  wash.addColorStop(0, "rgba(255,192,77,0)"); wash.addColorStop(f / L, `rgba(255,192,77,${wa})`);
+  wash.addColorStop(1 - f / L, `rgba(255,192,77,${wa})`); wash.addColorStop(1, "rgba(255,192,77,0)");
+  g.fillStyle = wash; g.fillRect(x0 - f, 0, L, h);
+  const up = g.createLinearGradient(0, 0, 0, h);
+  up.addColorStop(0, "rgba(0,0,0,0)"); up.addColorStop(.3, "#000"); up.addColorStop(.72, "#000"); up.addColorStop(1, "rgba(0,0,0,0)");
+  g.save(); g.globalCompositeOperation = "destination-in"; g.fillStyle = up; g.fillRect(0, 0, w, h); g.restore();
+  // the sound: dim in the room, warmer in the place, lit where it has been heard
+  shape(g, n.level, 0, w, yc, H); g.fillStyle = `rgba(255,186,104,${.17 + .12 * k})`; g.fill();
+  g.save(); g.beginPath(); g.rect(x0, 0, x1 - x0, h); g.clip();
+  shape(g, n.level, 0, w, yc, H); g.fillStyle = `rgba(255,190,108,${.2 + .3 * k})`; g.fill(); g.restore();
+  if (inView) {
+    g.save(); g.beginPath(); g.rect(0, 0, X(t), h); g.clip();
+    shape(g, n.level, 0, w, yc, H); g.fillStyle = "rgba(255,196,92,.78)"; g.shadowColor = "rgba(255,192,77,.5)"; g.shadowBlur = 7; g.fill(); g.restore();
+  }
+  if (pr) dashes(g, sc, a, b, X, pr[0], pr[1], h * .1, h * .3, t, inView, k, n);
+  feather(g, w, h, 26);
+  chordNames(g, sc, a, b, X, pr ? h * .49 : h * .16, t, inView, k);
+  // a mark: a cool thread with a few words. It makes no sound; it brightens as the playhead goes by.
+  g.font = 'italic 13px Newsreader, Georgia, serif'; g.textBaseline = "alphabetic";
+  for (const m of rec.marks) {
+    if (m.at < a || m.at > b) continue;
+    const x = X(m.at), by = inView && t >= m.at ? clamp(1 - (t - m.at) / 2.2) : 0, al = .36 + .4 * k + .24 * by;
+    thread(g, x, h * .04, h * .98, "134,211,223", al, 1.4 + .8 * by);
+    const tw = g.measureText(m.words).width, right = x + 8 + tw < w - 4;
+    g.fillStyle = `rgba(160,222,232,${.52 + .32 * k + .16 * by})`; g.textAlign = right ? "left" : "right";
+    g.fillText(m.words, right ? x + 8 : x - 8, h * .985);
+  }
+  g.textAlign = "left";
+  if (inView) { thread(g, X(t), h * .02, h * .98, "255,216,166", .5, 1.1); bead(g, X(t), yc, 1); }
+}
+
+// a strip set beside a sentence: another place of the same recording, on the scale its neighbours share
+function drawBeside(s) {
+  const [g, w, h] = fit(s.cv), rec = s.rec, k = s.glow, a = s.begin, b = s.end, W = w * (b - a) / s.longest, X = t => (t - a) / (b - a) * W;
+  const here = !!(cur && cur.rec === rec), t = timeOf(rec), inView = here && t >= a - .02 && t <= b + .05;
+  const sc = rec.score, pr = s.range, yc = pr ? h * .76 : h * .5, H = pr ? h * .17 : h * .36;
+  shape(g, s.level, 0, W, yc, H); g.fillStyle = `rgba(255,186,104,${.2 + .22 * k})`; g.fill();
+  if (inView) {
+    g.save(); g.beginPath(); g.rect(0, 0, X(t), h); g.clip();
+    shape(g, s.level, 0, W, yc, H); g.fillStyle = "rgba(255,196,92,.75)"; g.fill(); g.restore();
+  }
+  if (pr) dashes(g, sc, a, b, X, pr[0], pr[1], h * .12, h * .4, t, inView, k + .25, null);
+  feather(g, w, h, 18, W);
+  if (inView) { thread(g, X(t), 0, h, "255,216,166", .45, 1); bead(g, X(t), yc, .9); }
+}
+
+// the whole recording on one line
+function drawAll(line) {
+  const rec = line.rec, [g, w, h] = fit(line.cv), d = rec.dur || 1, X = t => t / d * w, yc = h * .46, H = h * .34, t = timeOf(rec);
+  const here = !!(cur && cur.rec === rec), touched = here || line.hover;
+  shape(g, rec.level, 0, w, yc, H); g.fillStyle = `rgba(255,186,104,${touched ? .3 : .17})`; g.fill();
+  for (const n of rec.notes) {            // each sentence's place, lit on the line
+    g.save(); g.beginPath(); g.rect(X(n.begin), 0, Math.max(2.5, X(n.end) - X(n.begin)), h); g.clip();
+    shape(g, rec.level, 0, w, yc, H); g.fillStyle = `rgba(255,198,96,${touched ? .9 : .42})`; g.shadowColor = "rgba(255,192,77,.7)"; g.shadowBlur = touched ? 8 : 0; g.fill(); g.restore();
+  }
+  if (t > 0) {
+    g.save(); g.beginPath(); g.rect(0, 0, X(t), h); g.clip();
+    shape(g, rec.level, 0, w, yc, H); g.fillStyle = `rgba(255,214,150,${here ? .34 : .16})`; g.fill(); g.restore();
+  }
+  feather(g, w, h, 10);
+  g.font = 'italic 11.5px Newsreader, Georgia, serif'; g.textBaseline = "alphabetic";
+  for (const m of rec.marks) {
+    const x = X(m.at), by = here && t >= m.at ? clamp(1 - (t - m.at) / 2.2) : 0;
+    thread(g, x, 0, h * .84, "134,211,223", .55 + .4 * by, 1.3);
+    const tw = g.measureText(m.words).width, right = x + 6 + tw < w - 2;
+    g.fillStyle = `rgba(150,214,226,${touched ? .85 : .55})`; g.textAlign = right ? "left" : "right"; g.fillText(m.words, right ? x + 6 : x - 6, h - 1);
+  }
+  g.textAlign = "left";
+  if (t > 0 || here) bead(g, clamp(X(t), 3, w - 3), yc, here ? 1 : .5);
+  line.clock.textContent = (t > 0 || here ? clockOf(t) + " / " : "") + (rec.dur ? clockOf(d, false) : "");
+  line.pp.classList.toggle("on", sounding(rec));
+  line.pp.setAttribute("aria-label", sounding(rec) ? "stop" : "play the whole recording from here");
+}
+
+// the head: one long line of sound, quiet at both ends, and a single place in it lit
+function drawThread() {
+  const [g, w, h] = fit($("#thread")), n = 260, L = [], at = .64, wide = .035;
+  for (let i = 0; i < n; i++) {
+    const x = i / (n - 1), swell = Math.pow(Math.sin(Math.PI * x), 1.4);
+    L.push(100 * swell * (.2 + .3 * Math.abs(Math.sin(x * 41) * Math.sin(x * 13 + .6)) + .24 * Math.abs(Math.sin(x * 97 + 1)) * Math.abs(Math.sin(x * 7))));
+  }
+  const yc = h * .5, H = h * .38;
+  shape(g, L, 0, w, yc, H); g.fillStyle = "rgba(255,186,104,.2)"; g.fill();
+  const glow = g.createRadialGradient(w * at, yc, 0, w * at, yc, h * .5);
+  glow.addColorStop(0, "rgba(255,192,77,.2)"); glow.addColorStop(1, "rgba(255,192,77,0)");
+  g.fillStyle = glow; g.fillRect(0, 0, w, h);
+  g.save(); g.beginPath(); g.rect(w * (at - wide), 0, w * wide * 2, h); g.clip();
+  shape(g, L, 0, w, yc, H); g.fillStyle = "rgba(255,198,96,.9)"; g.shadowColor = "rgba(255,192,77,.7)"; g.shadowBlur = 9; g.fill(); g.restore();
+  feather(g, w, h, 60);
+  bead(g, w * (at - wide), yc, 1);
+}
+
+function paint() {
+  for (const p of places) {
+    if (!p.ok) continue;
+    const on = lit(p), going = mine(p) && !on, t = timeOf(p.rec);
+    p.el.classList.toggle("on", on); p.el.classList.toggle("going", going);
+    if (p.when) p.when.textContent = on ? clockOf(t) : going ? clockOf(t) + " · going on" : p.label;
+    const inside = cur && cur.rec === p.rec && t >= p.a && t <= p.b;
+    p.want = on || p.hover ? 1 : inside ? .6 : 0;
+    p.strip ? drawBeside(p) : drawNear(p);
+  }
+  for (const r of recs) for (const line of r.lines) drawAll(line);
+}
+function frame(now) {
+  raf = 0;
+  const dt = Math.min(.1, (now - last) / 1000 || 0); last = now;
+  let moving = false;
+  if (cur && cur.closing) {                                   // a stop is a short breath out, not a click
+    const k = (performance.now() - cur.closing) / 170;
+    if (k >= 1) { cur.rec.au.pause(); cur.rec.au.volume = 1; cur = null; } else { cur.rec.au.volume = Math.min(cur.rec.au.volume, 1 - k); moving = true; }
+  }
+  rise();
+  paint();                                                    // sets what each place wants; the glow then follows it
+  for (const p of places) {
+    if (!p.ok) continue;
+    if (still || Math.abs(p.want - p.glow) < .004) p.glow = p.want; else { p.glow += (p.want - p.glow) * (1 - Math.exp(-dt / .16)); moving = true; }
+  }
+  if ((cur && cur.fake == null) || moving) wake();
+}
+function wake() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+
+// ---------- the page
+function touchable(p, el, label) {
+  el.classList.add("touch"); el.tabIndex = 0; el.setAttribute("role", "button"); el.setAttribute("aria-label", label);
+  el.addEventListener("click", () => {
+    const sel = window.getSelection && window.getSelection();           // someone copying the words is not asking to hear them
+    if (sel && !sel.isCollapsed && el.contains(sel.anchorNode)) return;
+    press(p);
+  });
+  el.addEventListener("keydown", e => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (!e.repeat) press(p); });
+  el.addEventListener("pointerenter", () => { p.hover = true; wake(); });
+  el.addEventListener("pointerleave", () => { p.hover = false; wake(); });
+  el.addEventListener("focus", () => { p.hover = true; wake(); });
+  el.addEventListener("blur", () => { p.hover = false; wake(); });
+}
+function build() {
+  document.title = D.title || "Places to listen";
+  $("#title").textContent = D.title || "Places to listen";
+  const iso = /^(\d{4})-(\d\d)-(\d\d)$/.exec(D.date || ""), months = "January February March April May June July August September October November December".split(" ");
+  const day = iso && months[+iso[2] - 1] ? `${+iso[3]} ${months[+iso[2] - 1]} ${iso[1]}` : D.date || "";
+  $("#by").innerHTML = [D.by && D.to ? esc(D.by) + " to " + esc(D.to) : esc(D.by || ""), esc(day)].filter(Boolean).join(" · ");
+  if (D.preface) { $("#preface").innerHTML = em(D.preface); $("#preface").hidden = false; }
+  D.recordings.forEach((r, i) => {
+    const au = new Audio(); au.preload = "metadata"; au.src = "audio/" + r.id;
+    const rec = { ...r, i, au, notes: [], lines: [], failed: false };
+    au.addEventListener("timeupdate", () => { rise(); if (document.hidden) paint(); });
+    au.addEventListener("loadedmetadata", () => { if (rec.dur == null && isFinite(au.duration)) { rec.dur = au.duration; wake(); } });      // when nobody could measure it, the browser can
+    au.addEventListener("ended", () => { if (cur && cur.rec === rec) { au.volume = 1; cur = null; wake(); } });
+    au.addEventListener("error", () => { rec.failed = true; if (cur && cur.rec === rec) cur = null; for (const n of rec.notes) fail(n, "its recording would not play here. If the file was changed, load the page again"); wake(); });
+    recs.push(rec);
+  });
+  const main = $("#notes");
+  let sec = null, lastRec, named = false;
+  const closeRun = () => { if (sec && lastRec) whole(sec, lastRec); };
+  D.notes.forEach((d, i) => {
+    const rec = d.rec != null ? recs[d.rec] : null;
+    if (!sec || rec !== lastRec) { closeRun(); sec = document.createElement("section"); sec.className = "rec"; main.append(sec); lastRec = rec; }
+    const n = { i, rec, ok: !!rec, begin: d.begin, end: d.end, a: d.near ? d.near.a : 0, b: d.near ? d.near.b : 0, level: d.near ? d.near.level : null, glow: 0, want: 0, hover: false };
+    n.label = rec ? clockOf(d.begin) + " to " + clockOf(d.end) : "";
+    const el = n.el = document.createElement("article");
+    el.className = "note col";
+    el.innerHTML = `<aside class="place">${rec && rec.name ? `<span class="name">${esc(rec.name)}</span>` : ""}<span class="when">${esc(n.label)}</span></aside>` +
+      `<div class="body"><p class="says">${em(d.sentence)}</p>${d.by ? `<p class="who">${esc(d.by)}</p>` : ""}` +
+      (rec ? `<canvas class="near" aria-hidden="true"></canvas>` : `<p class="cant">This one cannot be played: ${esc((d.wrong || []).join("; ") || "its recording is missing")}.</p>`) + `</div>`;
+    sec.append(el);
+    n.when = $(".when", el);
+    notes.push(n);
+    if (!rec) return;
+    n.cv = $("canvas", el); rec.notes.push(n); places.push(n);
+    touchable(n, el, `Play ${rec.name ? rec.name + ", " : ""}${n.label}: ${d.sentence.replace(/\*/g, "")}`);
+    if (!named) {       // the first figure on the page has a name beside each thing in it; the foot says the rest
+      named = true;
+      const written = rec.score && range(rec.score, [[n.a, n.b]]), sound = rec.of === "voice" ? "the voice alone" : "the whole band";
+      $(".place", el).insertAdjacentHTML("beforeend", written ? `<span class="what" style="bottom:71px">the notes as written</span><span class="what" style="bottom:24px">${sound}</span>`
+        : `<span class="what" style="bottom:39px">${sound}</span>`);
+    }
+    const beside = d.beside || [], longest = Math.max(0, ...beside.map(x => x.end - x.begin));
+    const pr = rec.score ? range(rec.score, beside.map(x => [x.begin, x.end])) : null;
+    for (const x of beside) {
+      const s = { strip: true, rec, ok: true, begin: x.begin, end: x.end, a: x.a, b: x.end, level: x.level, longest, range: pr, glow: 0, want: 0, hover: false };
+      const row = s.el = document.createElement("div");
+      row.className = "strip col";
+      row.innerHTML = `<aside class="place"><span class="words">${em(x.words || clockOf(x.begin))}</span></aside><div class="body"><canvas class="by" aria-hidden="true"></canvas></div>`;
+      sec.append(row);
+      s.cv = $("canvas", row); n.strips = (n.strips || []).concat(s); places.push(s);
+      touchable(s, row, `Play ${x.words ? x.words + ", " : ""}${clockOf(x.begin)} to ${clockOf(x.end)}`);
+    }
+  });
+  closeRun();
+  key();
+}
+function fail(n, why) {
+  for (const p of [n].concat(n.strips || [])) {
+    if (!p.ok) continue;
+    p.ok = false; p.el.classList.remove("touch"); p.el.removeAttribute("tabindex"); p.el.removeAttribute("role");
+    if (p.strip) p.el.remove();
+    else if (p.cv) { const q = document.createElement("p"); q.className = "cant"; q.textContent = `This one cannot be played: ${why}.`; p.cv.replaceWith(q); p.cv = null; }
+  }
+}
+function whole(sec, rec) {        // under a recording's sentences: all of it on one line, to play from anywhere
+  const row = document.createElement("div");
+  row.className = "whole col";
+  row.innerHTML = `<aside class="place"><span class="when">the whole recording</span></aside>` +
+    `<div class="body line"><button class="pp" type="button"></button><canvas class="all" aria-hidden="true"></canvas><span class="clock"></span></div>`;
+  sec.append(row);
+  const line = { rec, cv: $("canvas", row), clock: $(".clock", row), pp: $(".pp", row), hover: false };
+  rec.lines.push(line);
+  line.pp.addEventListener("click", () => {
+    if (sounding(rec)) return stop(true);
+    const t = rec.au.currentTime || 0;
+    begin(rec, rec.dur && t >= rec.dur - .25 ? 0 : t, null);
+  });
+  const at = e => { const r = line.cv.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width) * (rec.dur || 0); };
+  let drag = false;
+  line.cv.addEventListener("pointerdown", e => { if (e.button) return; drag = true; line.cv.setPointerCapture(e.pointerId); begin(rec, at(e), null); });
+  line.cv.addEventListener("pointermove", e => { if (drag && cur && cur.rec === rec) { try { rec.au.currentTime = at(e); } catch (x) {} wake(); } });
+  for (const ev of ["pointerup", "pointercancel"]) line.cv.addEventListener(ev, () => { drag = false; });
+  line.cv.addEventListener("pointerenter", () => { line.hover = true; wake(); });
+  line.cv.addEventListener("pointerleave", () => { line.hover = false; wake(); });
+}
+function key() {      // say what each kind of mark on the page means, and only the kinds that are on it
+  const used = recs.filter(r => r.notes.length), out = [];
+  if (used.length) {
+    const voice = used.some(r => r.of === "voice"), band = used.some(r => r.of !== "voice"), room = D.room;
+    out.push("Under a sentence is its place drawn close" + (room.before ? `, with ${room.before === 1 ? "a second" : room.before + " seconds"} of room before it` : "") + ". " +
+      (voice ? `The soft shape is the voice alone, thicker where it is louder${band ? "; where no voice was kept apart, it is the whole band" : ""}. ` : "The soft shape is the whole band, thicker where it is louder. ") +
+      (used.some(r => r.score && r.score.notes.length) ? "The dashes are the notes the score planned, higher when the note is higher. " : "") +
+      (used.some(r => r.score && r.score.chords.length) ? "The small names are the chords the score planned. " : "") +
+      (used.some(r => r.marks.length) ? "A pale blue thread is a mark, and it makes no sound." : ""));
+    out.push("Each time is a place on the recording named beside it.");
+  }
+  $("#keys").innerHTML = out.map(s => `<p>${esc(s)}</p>`).join("") + (D.wrong || []).filter(w => !/^note \d+:/.test(w)).map(w => `<p class="wrong">${esc(w)}</p>`).join("");
+}
+
+addEventListener("keydown", e => { if (e.key === "Escape") stop(true); });
+addEventListener("resize", () => { drawThread(); wake(); });
+document.addEventListener("visibilitychange", wake);
+fetch("notes.json", { cache: "no-store" }).then(r => r.json()).then(d => {
+  D = d; build(); drawThread(); wake();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(wake);
+  const m = /[?&]pretend=(\d+):([\d.]+)/.exec(location.search);     // a still: sentence N as if touched, the recording standing at that second, silently
+  const n = m && notes[+m[1] - 1];
+  if (n && n.ok) { cur = { rec: n.rec, from: n, fake: +m[2] }; n.glow = 1; wake(); }
+}).catch(() => { $("#title").textContent = "Places to listen"; $("#keys").innerHTML = '<p class="wrong">The notes could not be fetched.</p>'; });
+</script>

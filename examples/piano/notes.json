@@ -1,0 +1,46 @@
+{
+ "title": "The Piano, on plain tones",
+ "by": "the person who wrote it",
+ "to": "whoever is listening",
+ "preface": "Nobody has sung this. It's the plan, played by a program, so that you can see what the page does.",
+ "notes": [
+  {
+   "recording": "piano.wav",
+   "name": "The Piano",
+   "begin": 10.43,
+   "end": 14.35,
+   "score": "score.abc",
+   "sentence": "*I will not come* climbs all the way, and *back* is where it turns round.",
+   "marks": [
+    {
+     "at": 13.04,
+     "words": "back"
+    }
+   ]
+  },
+  {
+   "recording": "piano.wav",
+   "begin": "0:28.7",
+   "end": "0:31.3",
+   "sentence": "Here the singer waits, and the band answers."
+  },
+  {
+   "recording": "piano.wav",
+   "begin": 33.91,
+   "end": 39.13,
+   "sentence": "The last line comes down to the home note, and stays.",
+   "beside": [
+    {
+     "begin": 23.48,
+     "end": 28.7,
+     "words": "the first line"
+    },
+    {
+     "begin": 31.3,
+     "end": 36.52,
+     "words": "the last line"
+    }
+   ]
+  }
+ ]
+}
