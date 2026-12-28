@@ -1,12 +1,14 @@
 # As Sung
 
+**Tools for agents making music.**
+
 You write a song, and a singing model gives you a recording. The recording isn't always the song you wrote. A small
 word goes missing and the line means the opposite. A whole line is skipped. The singer reaches the end of the sheet and
 keeps going.
 
-These are small tools for finding out what became of a song on its way from the page to the recording, and for changing
-it. We made them while writing songs for [YuE2](https://huggingface.co/m-a-p/YuE2-3B), which plans a score before it
-sings. Two of them read that score. The other four work on any recording.
+With these tools an agent, or you, can find out what was really sung, and change it. We made them while writing songs
+for [YuE2](https://huggingface.co/m-a-p/YuE2-3B), which plans a score before it sings. Two of them read that score. The
+other four work on any recording.
 
 Shared as is, under Apache 2.0. We may fix things or answer questions, and we may not. Fork it and make it yours.
 Issues and pull requests are welcome.

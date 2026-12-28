@@ -1,1 +1,1 @@
-"""Tools for finding out what became of a song on its way from the page to the recording."""
+"""Tools for agents making music: find out what was really sung, and change it."""
