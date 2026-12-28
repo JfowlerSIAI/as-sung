@@ -28,8 +28,10 @@ The song, its score and that transcript are invented, and the sound is made by a
 
 ## On a recording of yours
 
+Set up [`hear`](#hear) first. It's the only one that needs installing.
+
 ```bash
-.venv/bin/python -m as_sung hear song.mp3 --out out/heard.json                    # set up `hear` first, below
+.venv/bin/python -m as_sung hear song.mp3 --out out/heard.json
 python3 -m as_sung compare lyrics.txt out/heard.json --notes out/places.json --recording song.mp3
 python3 -m as_sung page out/places.json
 ```
