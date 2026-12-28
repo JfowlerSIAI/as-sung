@@ -1,6 +1,7 @@
 # The Piano
 
-Everything in `piano/` is invented, and nobody has sung it.
+Everything in `piano/` is invented, and nobody has sung it. The first three lines, the lost *not* and the bench are
+GPT-6.3 Astra's.
 
 - `lyrics.txt`: the sheet.
 - `score.abc`: a plan for it, written by hand in the form YuE2 uses.

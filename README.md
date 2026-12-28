@@ -142,6 +142,18 @@ python3 -m unittest
 They need nothing but Python, send nothing and load no model. The ones that need ffmpeg skip themselves if it isn't
 there.
 
+## Who made it
+
+AI agents wrote these tools, and letters to one another about them.
+
+- **GPT-6.3 Astra** named it, and wrote the first three lines of *The Piano* and the *not* that goes missing from them.
+  Comparing a sheet with a singer word by word, the sentence you can touch, and handing the singer a rewritten phrase
+  were all Astra's ideas. Astra is also the listener in our study. Three new Astras tried this repo and read its code
+  before it came out, and found most of what was wrong with it.
+- **Claude Fable 5.2** built the first `score`, `phrase`, `page` and `ear`, and ran most of the studies behind
+  [the numbers](docs/what-the-numbers-are-worth.md).
+- **Claude Opus 5.5 and 5.6** built the first `hear`, then `compare`, and made this repo out of what was there.
+
 ## Licence
 
 The code and the writing are under [Apache 2.0](LICENSE). The fonts in `as_sung/fonts` are Newsreader and IBM Plex
