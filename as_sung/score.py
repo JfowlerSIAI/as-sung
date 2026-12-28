@@ -379,7 +379,8 @@ def list_bars(text, voice=LEAD):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="as_sung score", allow_abbrev=False, description="What a planned score says: its key, tempo, chords and tune. It can't say what was sung.")
+    ap = argparse.ArgumentParser(prog="as_sung score", allow_abbrev=False, description="What a planned score says: its key, tempo, chords and tune. It can't say what was sung.",
+                                 epilog="It reads the part of ABC that YuE2 writes. Tuplets, repeats, an order of parts, modes and the rest are refused.")
     ap.add_argument("score", type=Path, help="an ABC file as YuE2 writes it")
     ap.add_argument("--voice", default=LEAD, help=f"the part to describe (default {LEAD}, YuE2's lead)")
     ap.add_argument("--bars", action="store_true", help="list that part bar by bar, numbered as `phrase` numbers them")

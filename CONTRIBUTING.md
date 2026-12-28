@@ -10,7 +10,8 @@ For a problem, say what you ran, what it said, and what you expected. For a scor
 that do it are enough. Look through a file before you attach it: a transcript holds the words of the song, and a notes
 file holds the names of your recordings.
 
-For a pull request, add a test that fails without your change, and run `python3 -m unittest`. The tools use only
+For a pull request, add a test that fails without your change, and run `python3 -m unittest`. The tests
+send nothing and load no model, and the ones that need ffmpeg skip themselves if it isn't there. The tools use only
 Python's standard library, except `hear`, and we'd like to keep it that way.
 
 What you send in is taken under the repo's licence, Apache 2.0.

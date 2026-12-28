@@ -226,7 +226,11 @@ def ask(question, audio=None, start=0.0, seconds=None, effort="low", thread=None
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="as_sung ear", allow_abbrev=False, description="Have a recording heard by a GPT model through your own Codex CLI. "
-                                 "This sends the sound to OpenAI, and only when you add --send.")
+                                 "This sends the sound to OpenAI, and only when you add --send.",
+                                 epilog="Codex keeps the conversation with the sound in it. The model is asked to use nothing but the sound. Its "
+                                 "sandbox keeps it from changing your files and not from reading them, and whatever else Codex reports that it did "
+                                 "is listed under its answer. When Codex's log doesn't show the whole sound, this says so, and what the model wrote "
+                                 "is not to be used.")
     ap.add_argument("audio", type=Path, nargs="?", help="the recording (leave it out with --reply)")
     ap.add_argument("question", help="what to ask, or - to read it from standard input")
     ap.add_argument("--reply", metavar="THREAD", help="write again to a listener who has already heard it")

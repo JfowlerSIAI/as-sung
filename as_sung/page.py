@@ -524,7 +524,9 @@ def say(notes_path, out=sys.stdout):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="as_sung page", allow_abbrev=False, description="Serve a page of sentences that can be played, on this machine only. "
-                                 "The first lines of as_sung/page.py show how to write a notes file.")
+                                 "The first lines of as_sung/page.py show how to write a notes file.",
+                                 epilog="Give a note a `score` and the planned notes are drawn over the sound. A notes file can name any sound file "
+                                 "on your machine, so serve only one you trust.")
     ap.add_argument("notes", type=Path)
     ap.add_argument("--check", action="store_true", help="only say what is wrong with the notes file")
     ap.add_argument("--port", type=int, default=8831)

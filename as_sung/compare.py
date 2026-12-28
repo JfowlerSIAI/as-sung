@@ -128,7 +128,10 @@ def as_notes(res, recording, title="Places to listen"):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="as_sung compare", allow_abbrev=False, description="List the places where the sheet and a transcript differ: words not heard, heard "
-                                 "differently, or heard and not on the sheet.")
+                                 "differently, or heard and not on the sheet.",
+                                 epilog="Capitals, punctuation, apostrophes and accents are not compared, nor is where one word ends and the next "
+                                 "begins. One song at a time, and no sheet in a script that puts no spaces between words. An empty list proves "
+                                 "nothing: a transcriber can write down the word it expected.")
     ap.add_argument("sheet", type=Path, help="the lyrics as text, a line to a line; [Section] tags are skipped")
     ap.add_argument("heard", type=Path, help="the JSON that `hear` wrote")
     ap.add_argument("--json", action="store_true")

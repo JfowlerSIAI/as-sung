@@ -85,7 +85,8 @@ def hear(path, model=MODEL, revision=None, language="en", window=30, overlap=5, 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="as_sung hear", allow_abbrev=False, description="Write down the sung words with their times. Nothing is sent anywhere. "
-                                 "The first run downloads a model of about 1.6 GB from Hugging Face.")
+                                 "The first run downloads a model of about 1.6 GB from Hugging Face.",
+                                 epilog="It mishears singing, misses lines that were sung, and may write words over an instrumental.")
     ap.add_argument("audio", type=Path)
     ap.add_argument("--out", type=Path, help="a new file for the JSON (default: print it)")
     ap.add_argument("--language", default="en", help="a code such as en or es, or `guess` (default en, the only one we have tried)")
